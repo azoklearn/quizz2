@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roulette Jour 1</title>
+<style>
+  :root{--red:#ff1030;--glow:0 0 6px #ff1030,0 0 18px #ff1030,0 0 42px rgba(255,16,48,.7)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#050305;color:#fff;font-family:"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5vh;
+       background:radial-gradient(ellipse at 50% 40%,#1a0409 0%,#050305 65%)}
+  .day{text-align:center;line-height:1}
+  .day small{display:block;font-size:clamp(14px,2.4vh,22px);letter-spacing:.6em;color:var(--red);text-shadow:var(--glow);margin-bottom:1.4vh;padding-left:.6em}
+  .day b{font-size:clamp(90px,22vh,220px);font-weight:800;color:var(--red);text-shadow:var(--glow);font-variant-numeric:tabular-nums;display:inline-block;transition:transform .3s}
+  .day b.pop{animation:pop .5s ease}
+  @keyframes pop{0%{transform:scale(1.35);filter:brightness(1.6)}100%{transform:scale(1)}}
+  .win{position:relative;width:min(86vw,520px);height:clamp(110px,17vh,170px);overflow:hidden;
+       border:2px solid var(--red);border-radius:18px;box-shadow:var(--glow),inset 0 0 24px rgba(255,16,48,.25);background:#0a0408}
+  .win::before,.win::after{content:"";position:absolute;left:0;right:0;height:32%;z-index:2;pointer-events:none}
+  .win::before{top:0;background:linear-gradient(#0a0408,transparent)}
+  .win::after{bottom:0;background:linear-gradient(transparent,#0a0408)}
+  .reel{will-change:transform}
+  .item{height:clamp(110px,17vh,170px);display:flex;align-items:center;justify-content:center;gap:.5em;
+        font-size:clamp(26px,5vh,46px);font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+  .item i{font-style:normal;font-size:1.2em}
+  button{font:inherit;font-weight:700;letter-spacing:.35em;padding:1.6vh 2.6em 1.6vh 3em;font-size:clamp(14px,2.2vh,20px);cursor:pointer;
+         color:var(--red);background:transparent;border:2px solid var(--red);border-radius:999px;text-shadow:var(--glow);box-shadow:var(--glow);transition:.2s}
+  button:hover:not(:disabled){background:var(--red);color:#000;text-shadow:none}
+  button:disabled{opacity:.35;cursor:default}
+  .rest{font-size:clamp(11px,1.8vh,15px);letter-spacing:.3em;color:rgba(255,16,48,.55);height:1.2em}
+</style>
+</head>
+<body>
+  <div class="day"><small>JOUR</small><b id="day">1</b></div>
+  <div class="win"><div class="reel" id="reel"></div></div>
+  <button id="go">TOURNER</button>
+  <div class="rest" id="rest"></div>
+
+<script>
+const ALL=[["🏎️","Porsche 911"],["⌚","Rolex"],["🏙️","Penthouse"],["✈️","Jet privé"]];
+let pool=[...ALL], day=1, spinning=false, H=0;
+const reel=document.getElementById('reel'), dayEl=document.getElementById('day'),
+      go=document.getElementById('go'), rest=document.getElementById('rest');
+
+function cell(it){return `<div class="item"><i>${it[0]}</i>${it[1]}</div>`}
+function measure(){H=reel.firstElementChild?reel.firstElementChild.offsetHeight:0}
+function idle(){reel.style.transition='none';reel.style.transform='none';reel.innerHTML=cell(["❔","?"]);measure()}
+idle();
+rest.textContent=pool.length+" / "+ALL.length;
+
+let ac;
+function tick(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=900;
+  g.gain.value=.03;g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.05);
+  o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.05)}catch(e){}}
+
+function spin(){
+  if(spinning)return;
+  if(!pool.length){pool=[...ALL];day=1;dayEl.textContent=day;idle();go.textContent="TOURNER";rest.textContent=pool.length+" / "+ALL.length;return}
+  spinning=true;go.disabled=true;
+  const winIdx=Math.floor(Math.random()*pool.length), win=pool[winIdx];
+  const n=36, seq=[];
+  for(let i=0;i<n;i++)seq.push(ALL[Math.floor(Math.random()*ALL.length)]);
+  seq.push(win);
+  reel.innerHTML=seq.map(cell).join('');measure();
+  reel.style.transition='none';reel.style.transform='translateY(0)';
+  void reel.offsetHeight;
+  const dur=5200;
+  reel.style.transition=`transform ${dur}ms cubic-bezier(.12,.6,.1,1)`;
+  reel.style.transform=`translateY(${-n*H}px)`;
+  // ticks synced roughly to easing
+  let t0=performance.now(),last=-1;
+  (function loop(){
+    const p=Math.min((performance.now()-t0)/dur,1), e=1-Math.pow(1-p,3.2), idx=Math.floor(e*n);
+    if(idx!==last){last=idx;tick()}
+    if(p<1)requestAnimationFrame(loop)
+  })();
+  setTimeout(()=>{
+    pool.splice(winIdx,1);
+    rest.textContent=pool.length+" / "+ALL.length;
+    spinning=false;go.disabled=false;
+    if(pool.length){go.textContent="JOUR "+(day+1)}else{go.textContent="REJOUER"}
+    reel.dataset.done=1;
+  },dur+100);
+}
+go.addEventListener('click',()=>{
+  if(reel.dataset.done&&pool.length&&!spinning){reel.dataset.done='';day++;dayEl.textContent=day;dayEl.classList.remove('pop');void dayEl.offsetWidth;dayEl.classList.add('pop')}
+  else if(reel.dataset.done&&!pool.length){reel.dataset.done=''}
+  spin();
+});
+addEventListener('resize',measure);
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat&&!go.disabled)go.click()}});
+addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault()});
+</script>
+</body>
+</html>
